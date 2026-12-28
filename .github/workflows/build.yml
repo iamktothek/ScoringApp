@@ -14,8 +14,8 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Unit tests (scoring core)
-        run: ./gradlew :core:test
+      - name: Unit tests (scoring core and shot detection on real video frames)
+        run: ./gradlew :core:test :vision:test
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug
       - uses: actions/upload-artifact@v4
@@ -26,4 +26,6 @@ jobs:
         if: always()
         with:
           name: core-test-report
-          path: core/build/reports/tests/test
+          path: |
+            core/build/reports/tests/test
+            vision/build/reports/tests/test

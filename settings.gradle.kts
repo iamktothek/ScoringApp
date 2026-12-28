@@ -21,7 +21,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "ScoringApp"
-include(":core")
+include(":core", ":vision")
 // The Android module needs the Android SDK. Android Studio writes local.properties,
 // and CI sets ANDROID_HOME. Without either, only the pure-Kotlin :core module is built.
 if (System.getenv("ANDROID_HOME") != null || System.getenv("ANDROID_SDK_ROOT") != null || file("local.properties").exists()) {
