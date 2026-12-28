@@ -41,7 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
@@ -153,6 +155,7 @@ private fun LeftColumn(state: UiState, vm: ScoringViewModel, openCvOk: Boolean, 
 private fun CardOverlay(state: UiState, modifier: Modifier) {
     val spec = remember { TargetSpec() }
     val paint = remember { Paint().apply { isAntiAlias = true; isFakeBoldText = true } }
+    val boxPaint = remember { Paint().apply { isAntiAlias = true; isFakeBoldText = true; textAlign = Paint.Align.CENTER } }
     val frameW = state.frame?.width ?: LiveCamera.FRAME_WIDTH
     val selected = state.shown?.number
     Canvas(modifier) {
@@ -168,6 +171,21 @@ private fun CardOverlay(state: UiState, modifier: Modifier) {
             drawCircle(ring, radius = r.toFloat(), center = c, style = Stroke(1.dp.toPx()))                         // disc edge
             drawCircle(ring, radius = (spec.ringRadiusFractions.first() * r).toFloat(), center = c, style = Stroke(1.dp.toPx())) // 10 ring
             outlinedText(paint, "${b.index + 1}", c.x - r.toFloat() * 0.9f, c.y - r.toFloat() * 0.6f, Color.White)
+
+            // A small box under the bull with its score. A bull with no shot yet shows nothing.
+            val inBull = state.shots.filter { it.bull.index == b.index }
+            if (inBull.isNotEmpty()) {
+                val label = inBull.joinToString("+") { it.score.value.toString() }
+                val close = inBull.any { it.score.closeCall }
+                boxPaint.textSize = 12.dp.toPx()
+                boxPaint.color = (if (close) Warn else Ink).toArgb()
+                val w = maxOf(28.dp.toPx(), boxPaint.measureText(label) + 12.dp.toPx())
+                val h = 18.dp.toPx()
+                val topLeft = Offset(c.x - w / 2, c.y + r.toFloat() + 3.dp.toPx())
+                drawRoundRect(Color.White.copy(alpha = 0.92f), topLeft, Size(w, h), CornerRadius(4.dp.toPx()))
+                if (close) drawRoundRect(Warn, topLeft, Size(w, h), CornerRadius(4.dp.toPx()), style = Stroke(1.5.dp.toPx()))
+                drawIntoCanvas { it.nativeCanvas.drawText(label, c.x, topLeft.y + h / 2 + boxPaint.textSize * 0.35f, boxPaint) }
+            }
         }
         for (s in state.shots) {
             val (sx, sy) = map(s.x, s.y)
