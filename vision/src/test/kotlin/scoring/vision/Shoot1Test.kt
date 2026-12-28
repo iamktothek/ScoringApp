@@ -58,6 +58,31 @@ class Shoot1Test {
         assertEquals(expectedBull, shots.map { it.bull.index })
         assertEquals(expected, shots.map { it.score.value })
         assertEquals(85, shots.sumOf { it.score.value })
+        for (s in shots) {
+            val c = s.closeUp
+            assertTrue(c != null, "shot ${s.number} has a close-up")
+            assertEquals(c.width * c.height * 4, c.rgba.size)
+            assertTrue(c.width in 200..260, "close-up about 2.3 disc radii wide, was ${c.width}")
+            // the bull centre and the hole must both fall inside the picture
+            val bx = s.bull.cx - c.originX; val by = s.bull.cy - c.originY
+            val hx = s.x - c.originX; val hy = s.y - c.originY
+            assertTrue(bx in 0.0..c.width.toDouble() && by in 0.0..c.height.toDouble(), "bull centre in picture")
+            assertTrue(hx in 0.0..c.width.toDouble() && hy in 0.0..c.height.toDouble(), "hole in picture")
+        }
+    }
+
+    @Test
+    fun reportsWhereCalibrationPointsLandInTheCurrentFrame() {
+        val tracker = (ShotTracker.calibrate(load("baseline.jpg")) as CalibrationResult.Success).tracker
+        val r = tracker.process(load("after_01.jpg"), 0) as FrameResult.Processed
+        val m = r.baselineToFrame
+        assertEquals(9, m.size)
+        // map bull 0's centre: it should land on bull 0 as found directly in that frame
+        val direct = BullFinder.find(toGray(load("after_01.jpg")))!![0]
+        val b = tracker.bulls[0]
+        val w = m[6] * b.cx + m[7] * b.cy + m[8]
+        val x = (m[0] * b.cx + m[1] * b.cy + m[2]) / w; val y = (m[3] * b.cx + m[4] * b.cy + m[5]) / w
+        assertTrue(kotlin.math.hypot(x - direct.cx, y - direct.cy) < 4.0, "maps to ($x,$y), found at (${direct.cx},${direct.cy})")
     }
 
     @Test

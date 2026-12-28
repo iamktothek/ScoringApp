@@ -36,7 +36,14 @@ data class UiState(
     val shots: List<Shot> = emptyList(),
     /** Pictures in a row that could not be used (target hidden, out of focus, view moved). Reset by any good picture. */
     val skippedInRow: Int = 0,
+    /** Shot number the shooter tapped to review; null means follow the latest shot. */
+    val selectedShot: Int? = null,
+    /** 3x3 transform from calibration coordinates to the current picture (row-major); null = identity. */
+    val toFrame: DoubleArray? = null,
 ) {
+    /** The shot shown in the close-up box. */
+    val shown: Shot? get() = shots.firstOrNull { it.number == selectedShot } ?: shots.lastOrNull()
+
     val total: Int get() = shots.sumOf { it.score.value }
 
     /** Several unusable pictures in a row while watching: tell the shooter, in plain words. */
@@ -100,7 +107,7 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
                 is CalibrationResult.Success -> {
                     tracker = result.tracker
                     _state.update {
-                        it.copy(calibrated = true, bulls = result.tracker.bulls, shots = emptyList(), frame = bmp, skippedInRow = 0,
+                        it.copy(calibrated = true, bulls = result.tracker.bulls, shots = emptyList(), frame = bmp, skippedInRow = 0, selectedShot = null, toFrame = null,
                             status = "Calibrated: all 10 bulls found. Press Start, then shoot.")
                     }
                 }
@@ -126,6 +133,8 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
                     _state.update { cur ->
                         when (result) {
                             is FrameResult.Processed -> cur.copy(frame = bmp, shots = t.shots.toList(), skippedInRow = 0,
+                                toFrame = result.baselineToFrame,
+                                selectedShot = if (result.newShots.isNotEmpty()) null else cur.selectedShot,
                                 videoPositionMs = if (s.source == SourceKind.VIDEO) videoTime else 0L)
                             is FrameResult.Skipped -> cur.copy(frame = bmp, skippedInRow = cur.skippedInRow + 1,
                                 videoPositionMs = if (s.source == SourceKind.VIDEO) videoTime else 0L)
@@ -138,6 +147,11 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Tap a score circle to look at that shot; tapping the latest one goes back to following new shots. */
+    fun selectShot(number: Int) {
+        _state.update { it.copy(selectedShot = if (number == it.shots.lastOrNull()?.number) null else number) }
+    }
+
     fun stop() {
         loop?.cancel(); loop = null
         _state.update { it.copy(running = false) }
@@ -147,7 +161,7 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
     fun reset() {
         stop()
         tracker = null
-        _state.update { it.copy(calibrated = false, bulls = emptyList(), shots = emptyList(), skippedInRow = 0,
+        _state.update { it.copy(calibrated = false, bulls = emptyList(), shots = emptyList(), skippedInRow = 0, selectedShot = null, toFrame = null,
             status = "Reset. Put up a clean target and press Calibrate.") }
     }
 

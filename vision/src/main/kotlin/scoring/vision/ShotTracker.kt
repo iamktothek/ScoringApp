@@ -19,6 +19,13 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
+/**
+ * A square colour picture of one bull, cut from the frame in which its shot was confirmed and aligned to the
+ * calibration view. [rgba] is width*height*4 bytes. ([originX], [originY]) is where it sits in calibration
+ * coordinates, so a point (x, y) of the calibration image is at (x - originX, y - originY) in the picture.
+ */
+class CloseUp(val width: Int, val height: Int, val rgba: ByteArray, val originX: Int, val originY: Int)
+
 /** A confirmed shot, in the coordinates of the calibration (baseline) image. */
 data class Shot(
     val number: Int,
@@ -27,12 +34,17 @@ data class Shot(
     val y: Double,
     val firstSeenMs: Long,
     val score: ShotScore,
+    val closeUp: CloseUp? = null,
 )
 
 sealed interface FrameResult {
     /** The frame was not used: [reason] says why (bulls not found, alignment poor...). */
     data class Skipped(val reason: String) : FrameResult
-    data class Processed(val newShots: List<Shot>) : FrameResult
+    /**
+     * [baselineToFrame] is the 3x3 transform (row-major) from calibration coordinates to this frame's pixels, so
+     * rings and shots can be drawn in the right place even if the scope has drifted since calibration.
+     */
+    data class Processed(val newShots: List<Shot>, val baselineToFrame: DoubleArray) : FrameResult
 }
 
 sealed interface CalibrationResult {
@@ -95,11 +107,43 @@ class ShotTracker private constructor(
 
             val seen = ArrayList<DoubleArray>() // x, y, bull
             for ((i, bull) in bulls.withIndex()) detectInBull(g, i, bull, seen)
-            warped.release(); g.release(); h.release()
-            return FrameResult.Processed(update(seen, timeMs))
+            warped.release(); g.release()
+            var fresh = update(seen, timeMs)
+            if (fresh.isNotEmpty()) fresh = attachCloseUps(frame, h, fresh)
+            val back = Mat(); Core.invert(h, back)
+            val matrix = DoubleArray(9).also { back.get(0, 0, it) }
+            back.release(); h.release()
+            return FrameResult.Processed(fresh, matrix)
         } finally {
             gray.release()
         }
+    }
+
+    /** Cuts a colour close-up of each new shot's bull from the aligned frame and stores it on the shot. */
+    private fun attachCloseUps(frame: Mat, h: Mat, fresh: List<Shot>): List<Shot> {
+        val rgba = Mat()
+        when (frame.channels()) {
+            4 -> frame.copyTo(rgba)
+            3 -> Imgproc.cvtColor(frame, rgba, Imgproc.COLOR_BGR2RGBA)
+            else -> Imgproc.cvtColor(frame, rgba, Imgproc.COLOR_GRAY2RGBA)
+        }
+        val aligned = Mat()
+        Imgproc.warpPerspective(rgba, aligned, h, size, Imgproc.INTER_LINEAR, Core.BORDER_REPLICATE)
+        rgba.release()
+        val out = fresh.map { shot ->
+            val side = min(max((2.3 * shot.bull.radius).toInt(), 16), min(aligned.cols(), aligned.rows()))
+            val x0 = (shot.bull.cx - side / 2.0).toInt().coerceIn(0, aligned.cols() - side)
+            val y0 = (shot.bull.cy - side / 2.0).toInt().coerceIn(0, aligned.rows() - side)
+            val crop = aligned.submat(Rect(x0, y0, side, side)).clone()
+            val bytes = ByteArray(side * side * 4)
+            crop.get(0, 0, bytes)
+            crop.release()
+            val withPicture = shot.copy(closeUp = CloseUp(side, side, bytes, x0, y0))
+            _shots[shot.number - 1] = withPicture
+            withPicture
+        }
+        aligned.release()
+        return out
     }
 
     private fun alignmentError(h: Mat, cur: List<Bull>): Double {
