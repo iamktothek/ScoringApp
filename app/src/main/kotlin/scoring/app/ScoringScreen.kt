@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -81,7 +82,8 @@ fun ScoringScreen(vm: ScoringViewModel, openCvOk: Boolean) {
         if (uri != null) vm.openVideo(uri)
     }
 
-    Box(Modifier.fillMaxSize().padding(12.dp)) {
+    // Keep clear of the camera cut-out and the gesture bar (the phone draws edge to edge), then add our own margin.
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // The picture is 16:9. Give it up to 58% of the width, but never more than the height allows once the
             // status line and time slider (about 104 dp) are under it.
