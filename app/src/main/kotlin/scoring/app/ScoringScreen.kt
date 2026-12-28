@@ -68,7 +68,12 @@ fun ScoringScreen(vm: ScoringViewModel, openCvOk: Boolean) {
             Overlay(state, Modifier.fillMaxSize())
         }
 
-        Text(state.status, style = MaterialTheme.typography.bodyMedium)
+        if (state.cantSeeTarget) {
+            Text("Can't see the target clearly. Check the whole card is in view.",
+                color = Color(0xFFB3261C), style = MaterialTheme.typography.bodyMedium)
+        } else {
+            Text(state.status, style = MaterialTheme.typography.bodyMedium)
+        }
 
         if (state.source == SourceKind.VIDEO && state.videoDurationMs > 0) {
             var pos by remember(state.videoPositionMs) { mutableFloatStateOf(state.videoPositionMs.toFloat()) }
@@ -95,14 +100,12 @@ fun ScoringScreen(vm: ScoringViewModel, openCvOk: Boolean) {
             OutlinedButton(onClick = { vm.reset() }, enabled = !state.running) { Text("Reset") }
         }
 
-        Text("Total: ${state.total}   (${state.shots.size} shots" +
-            if (state.skipped > 0) ", ${state.skipped} frames skipped)" else ")",
-            style = MaterialTheme.typography.titleMedium)
+        Text("Total: ${state.total}   (${state.shots.size} shots)", style = MaterialTheme.typography.titleMedium)
         LazyColumn(Modifier.fillMaxWidth()) {
             items(state.shots) { shot ->
                 val flag = if (shot.score.closeCall) "   close call, check it" else ""
                 Text("Shot ${shot.number}  bull ${shot.bull.index + 1}:  ${shot.score.value}$flag",
-                    color = if (shot.score.closeCall) Color(0xFFB26A00) else Color.Unspecified)
+                    color = if (shot.score.closeCall) Color(0xFF8A5100) else Color.Unspecified)
             }
         }
     }

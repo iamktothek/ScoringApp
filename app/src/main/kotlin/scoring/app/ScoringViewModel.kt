@@ -34,9 +34,13 @@ data class UiState(
     val running: Boolean = false,
     val bulls: List<Bull> = emptyList(),
     val shots: List<Shot> = emptyList(),
-    val skipped: Int = 0,
+    /** Pictures in a row that could not be used (target hidden, out of focus, view moved). Reset by any good picture. */
+    val skippedInRow: Int = 0,
 ) {
     val total: Int get() = shots.sumOf { it.score.value }
+
+    /** Several unusable pictures in a row while watching: tell the shooter, in plain words. */
+    val cantSeeTarget: Boolean get() = running && skippedInRow >= ScoringViewModel.WARN_AFTER_SKIPS
 }
 
 class ScoringViewModel(app: Application) : AndroidViewModel(app) {
@@ -96,7 +100,7 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
                 is CalibrationResult.Success -> {
                     tracker = result.tracker
                     _state.update {
-                        it.copy(calibrated = true, bulls = result.tracker.bulls, shots = emptyList(), frame = bmp, skipped = 0,
+                        it.copy(calibrated = true, bulls = result.tracker.bulls, shots = emptyList(), frame = bmp, skippedInRow = 0,
                             status = "Calibrated: all 10 bulls found. Press Start, then shoot.")
                     }
                 }
@@ -121,9 +125,9 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
                     val result = withContext(Dispatchers.Default) { withMat(bmp) { t.process(it, now) } }
                     _state.update { cur ->
                         when (result) {
-                            is FrameResult.Processed -> cur.copy(frame = bmp, shots = t.shots.toList(),
+                            is FrameResult.Processed -> cur.copy(frame = bmp, shots = t.shots.toList(), skippedInRow = 0,
                                 videoPositionMs = if (s.source == SourceKind.VIDEO) videoTime else 0L)
-                            is FrameResult.Skipped -> cur.copy(frame = bmp, skipped = cur.skipped + 1,
+                            is FrameResult.Skipped -> cur.copy(frame = bmp, skippedInRow = cur.skippedInRow + 1,
                                 videoPositionMs = if (s.source == SourceKind.VIDEO) videoTime else 0L)
                         }
                     }
@@ -143,7 +147,7 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
     fun reset() {
         stop()
         tracker = null
-        _state.update { it.copy(calibrated = false, bulls = emptyList(), shots = emptyList(), skipped = 0,
+        _state.update { it.copy(calibrated = false, bulls = emptyList(), shots = emptyList(), skippedInRow = 0,
             status = "Reset. Put up a clean target and press Calibrate.") }
     }
 
@@ -172,5 +176,8 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         /** Two looks per second is plenty: holes do not move. */
         const val FRAME_STEP_MS = 500L
+
+        /** Pictures in a row (3 seconds at two a second) before the shooter is warned. */
+        const val WARN_AFTER_SKIPS = 6
     }
 }
