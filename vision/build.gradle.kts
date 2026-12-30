@@ -13,5 +13,7 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // The developer scan tools read these; without them as inputs Gradle would call a repeat run "up to date".
+    for (name in listOf("SCAN_DIR", "SCAN_BASELINE", "SCAN_VERBOSE", "BULLS_FILES")) inputs.property(name, System.getenv(name) ?: "")
     testLogging { events("passed", "failed", "skipped"); showStandardStreams = true }
 }
